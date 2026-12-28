@@ -5,6 +5,10 @@ updates:
     schedule:
       interval: monthly
     open-pull-requests-limit: 5
+    groups:
+      # The steps of this action refuse to run with different versions.
+      codeql:
+        patterns: ["github/codeql-action*"]
   - package-ecosystem: gomod
     directory: /
     schedule:
