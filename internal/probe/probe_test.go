@@ -130,11 +130,24 @@ func TestLastEchoedAddressWins(t *testing.T) {
 }
 
 func TestSpeedMeasuresBothDirections(t *testing.T) {
-	// The latency makes the result visible to clocks with a resolution of milliseconds.
-	proxy, server := start(t, mock.Options{Kind: mock.KindSOCKS5, Latency: 20 * time.Millisecond})
+	proxy, server := start(t, mock.Options{Kind: mock.KindSOCKS5})
 	options := SpeedOptions{Download: "http://127.0.0.1/bytes/{bytes}", Upload: "http://127.0.0.1/upload", Bytes: 1 << 20, Pings: 4, Streams: 2, Duration: 5 * time.Second, Timeout: 5 * time.Second}
 	report := client(server).Speed(bounded(t), &proxy, options)
-	if report.Status != "ok" || report.DownBytes != 1<<20 || report.UpBytes != 1<<20 || report.DownloadMbps <= 0 || report.UploadMbps <= 0 || report.LatencyMS <= 0 {
+	if report.Status != "ok" || report.DownBytes != 1<<20 || report.UpBytes != 1<<20 || report.DownloadMbps <= 0 || report.UploadMbps <= 0 {
+		t.Fatalf("%+v", report)
+	}
+}
+
+func TestLatencyIsMeasuredPerRequest(t *testing.T) {
+	// The delay is far above the resolution of coarse system clocks.
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { time.Sleep(50 * time.Millisecond) }))
+	defer target.Close()
+	var report SpeedReport
+	options := SpeedOptions{Download: target.URL + "/{bytes}", Pings: 3, Timeout: 5 * time.Second}
+	if err := measureLatency(bounded(t), target.Client(), options, &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.LatencyMinMS < 30 || report.LatencyMS < report.LatencyMinMS || report.LatencyMaxMS < report.LatencyMS || report.SetupMS < 30 {
 		t.Fatalf("%+v", report)
 	}
 }

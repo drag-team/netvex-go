@@ -533,3 +533,18 @@ func TestForwardedGatewayErrorIsDelivered(t *testing.T) {
 		t.Fatalf("event=%+v", event)
 	}
 }
+
+func TestCredentialComparison(t *testing.T) {
+	long := strings.Repeat("a", maxCredentialBytes)
+	for _, tc := range []struct {
+		given, wanted string
+		want          int
+	}{
+		{"secret", "secret", 1}, {"", "", 1}, {long, long, 1},
+		{"secret", "Secret", 0}, {"secre", "secret", 0}, {"secret\x00", "secret", 0}, {"", "secret", 0}, {long + "a", long + "a", 0},
+	} {
+		if got := equal(tc.given, tc.wanted); got != tc.want {
+			t.Errorf("equal(%.10q, %.10q)=%d, want %d", tc.given, tc.wanted, got, tc.want)
+		}
+	}
+}
