@@ -3,7 +3,6 @@ package gateway
 
 import (
 	"context"
-	"crypto/sha256"
 	"crypto/subtle"
 	"errors"
 	"io"
@@ -25,12 +24,14 @@ import (
 )
 
 const (
-	handshakeTimeout  = 15 * time.Second
-	maxHeaderBytes    = 64 << 10
-	sessionSeparator  = "-session-"
-	maxSessionBytes   = 64
-	authFailureCode   = "gateway_auth_failed"
-	blockedTargetCode = "destination_blocked"
+	handshakeTimeout = 15 * time.Second
+	maxHeaderBytes   = 64 << 10
+	sessionSeparator = "-session-"
+	maxSessionBytes  = 64
+	// maxCredentialBytes is also the longest field that SOCKS5 can carry.
+	maxCredentialBytes = 255
+	authFailureCode    = "gateway_auth_failed"
+	blockedTargetCode  = "destination_blocked"
 )
 
 type Options struct {
@@ -38,7 +39,7 @@ type Options struct {
 	Connector protocol.Connector
 	// Via lists proxies crossed before the selected upstream.
 	Via []model.Proxy
-	// Auth, when set, is required from every client.
+	// Auth, when set, is required from every client. Fields are limited to 255 bytes.
 	Auth *model.Credentials
 	// Attempts is how many upstreams one request may try.
 	Attempts    int
@@ -422,10 +423,16 @@ func (s *Server) authorize(username, password string) (session string, ok bool) 
 	return session, equal(username, s.options.Auth.Username)&equal(password, s.options.Auth.Password) == 1
 }
 
-// equal compares digests so that neither content nor length affects timing.
-func equal(left, right string) int {
-	a, b := sha256.Sum256([]byte(left)), sha256.Sum256([]byte(right))
-	return subtle.ConstantTimeCompare(a[:], b[:])
+// equal always compares maxCredentialBytes, so neither the content nor the length of
+// a configured credential affects timing. Longer values never match.
+func equal(given, wanted string) int {
+	if len(given) > maxCredentialBytes || len(wanted) > maxCredentialBytes {
+		return 0
+	}
+	var a, b [maxCredentialBytes]byte
+	copy(a[:], given)
+	copy(b[:], wanted)
+	return subtle.ConstantTimeCompare(a[:], b[:]) & subtle.ConstantTimeEq(int32(len(given)), int32(len(wanted)))
 }
 
 func milliseconds(value time.Duration) float64 { return float64(value.Microseconds()) / 1000 }
