@@ -44,6 +44,12 @@ schemas are unchanged.
 - `inspect --help` lists all options and writes to standard output.
 - The README is an overview. Details moved to the new toolbox and validation guides.
 
+### Fixed
+
+- On Windows, refused, reset, unreachable, and timed-out connections have their specific
+  codes instead of a generic one, and exhausted local sockets no longer count against
+  the proxy.
+
 ### Security
 
 - Release binaries are built with Go 1.27.5, which fixes several vulnerabilities in

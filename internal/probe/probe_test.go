@@ -130,7 +130,8 @@ func TestLastEchoedAddressWins(t *testing.T) {
 }
 
 func TestSpeedMeasuresBothDirections(t *testing.T) {
-	proxy, server := start(t, mock.Options{Kind: mock.KindSOCKS5})
+	// The latency makes the result visible to clocks with a resolution of milliseconds.
+	proxy, server := start(t, mock.Options{Kind: mock.KindSOCKS5, Latency: 20 * time.Millisecond})
 	options := SpeedOptions{Download: "http://127.0.0.1/bytes/{bytes}", Upload: "http://127.0.0.1/upload", Bytes: 1 << 20, Pings: 4, Streams: 2, Duration: 5 * time.Second, Timeout: 5 * time.Second}
 	report := client(server).Speed(bounded(t), &proxy, options)
 	if report.Status != "ok" || report.DownBytes != 1<<20 || report.UpBytes != 1<<20 || report.DownloadMbps <= 0 || report.UploadMbps <= 0 || report.LatencyMS <= 0 {
