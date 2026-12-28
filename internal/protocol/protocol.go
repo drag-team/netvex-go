@@ -868,7 +868,8 @@ func classifyNet(stage model.Stage, code string, err error) error {
 	if errors.Is(err, policy.ErrGatewayBlocked) {
 		return &Error{Stage: model.StagePolicy, Status: model.StatusPolicyBlock, Code: "proxy_gateway_blocked", Detail: "proxy gateway uses a private or special-purpose address; authorize it with --allow-private-proxies", Err: err}
 	}
-	if localResourceExhausted(err) {
+	socket := socketError(err)
+	if localResourceExhausted(socket) {
 		return &Error{Stage: stage, Status: model.StatusInconclusive, Code: "local_resource_exhausted", Detail: "this host ran out of sockets or file descriptors; lower concurrency or raise limits", Err: err}
 	}
 	status := model.StatusFailed
@@ -878,17 +879,17 @@ func classifyNet(stage model.Stage, code string, err error) error {
 	} else if errors.Is(err, context.DeadlineExceeded) {
 		status = model.StatusTimeout
 		code = "deadline_exceeded"
-	} else if errors.Is(err, syscall.ECONNREFUSED) {
+	} else if errors.Is(socket, syscall.ECONNREFUSED) {
 		code = "connection_refused"
-	} else if errors.Is(err, syscall.ECONNRESET) {
+	} else if errors.Is(socket, syscall.ECONNRESET) {
 		code = "connection_reset"
-	} else if errors.Is(err, syscall.EPIPE) {
+	} else if errors.Is(socket, syscall.EPIPE) {
 		code = "broken_pipe"
-	} else if errors.Is(err, syscall.ENETUNREACH) {
+	} else if errors.Is(socket, syscall.ENETUNREACH) {
 		code = "network_unreachable"
-	} else if errors.Is(err, syscall.EHOSTUNREACH) {
+	} else if errors.Is(socket, syscall.EHOSTUNREACH) {
 		code = "host_unreachable"
-	} else if errors.Is(err, syscall.ETIMEDOUT) {
+	} else if errors.Is(socket, syscall.ETIMEDOUT) {
 		status = model.StatusTimeout
 		code = "network_timeout"
 	} else if errors.Is(err, net.ErrClosed) {
