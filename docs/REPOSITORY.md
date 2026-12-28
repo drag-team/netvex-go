@@ -2,30 +2,24 @@
 
 The canonical repository is <https://github.com/drag-team/netvex-go>.
 
-Recommended GitHub description:
+Description:
 
-> Fast terminal-only proxy validation and intelligence CLI for HTTP(S), SOCKS4/4a/5 with bounded concurrency, secure target policy, scoring, metadata, and exports.
+> Proxy toolbox for the terminal: check, trace, leak-test, benchmark, chain, convert, and serve rotating HTTP(S) and SOCKS4/5 proxy pools. Single Go binary, no dependencies.
 
-Recommended topics:
+Topics:
 
 ```text
-proxy-checker proxy cli golang networking socks5 socks4 http-proxy
-https-proxy network-tools terminal linux ubuntu concurrency geoip asn devops
+proxy proxy-checker proxy-pool proxy-rotation proxy-server proxy-tester http-proxy https-proxy socks4 socks5
+golang cli terminal networking network-tools devops testing-tools clash sing-box concurrency
 ```
 
-No homepage URL is configured because NetVex has no website or web
-interface. The README, documentation directory, issue templates, contribution
-guide, security policy, license, CI, CodeQL, Dependabot, changelog, and release
-workflow provide the public repository information.
+The homepage is <https://drag.team/>.
 
-Maintainers with GitHub CLI authentication can synchronize the About section:
+Maintainers can apply the description with GitHub CLI and set the exact list of topics
+through the API:
 
 ```sh
-gh repo edit drag-team/netvex-go \
-  --description "Fast terminal-only proxy validation and intelligence CLI for HTTP(S), SOCKS4/4a/5 with bounded concurrency, secure target policy, scoring, metadata, and exports." \
-  --add-topic proxy-checker --add-topic proxy --add-topic cli --add-topic golang \
-  --add-topic networking --add-topic socks5 --add-topic socks4 \
-  --add-topic http-proxy --add-topic https-proxy --add-topic network-tools \
-  --add-topic terminal --add-topic linux --add-topic ubuntu \
-  --add-topic concurrency --add-topic geoip --add-topic asn --add-topic devops
+gh repo edit drag-team/netvex-go --description "$(sed -n 's/^> //p' docs/REPOSITORY.md)"
+sed -n '/^```text/,/^```$/p' docs/REPOSITORY.md | grep -v '```' | tr ' ' '\n' |
+  jq -R . | jq -s '{names: .}' | gh api -X PUT repos/drag-team/netvex-go/topics --input -
 ```

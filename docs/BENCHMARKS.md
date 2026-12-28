@@ -343,3 +343,33 @@ authorized pool.
 ```sh
 go test ./internal/engine -run '^$' -bench '^BenchmarkPrescreenConnectionReuse$' -benchmem -count=5
 ```
+
+### Gateway
+
+Measured on 2026-12-28 on the same 4 vCPU host with Go 1.27.3. Client, gateway, mock
+proxy, and origin all ran on this host, so these figures show overhead and not the
+speed of a real proxy.
+
+One download of 1 GB, median of three runs:
+
+| Path | Throughput | Median latency |
+|---|---:|---:|
+| Direct | 14.8 Gbit/s | 0.2 ms |
+| Mock HTTP proxy | 11.8 Gbit/s | 0.2 ms |
+| Gateway, then mock SOCKS5 proxy | 10.6 Gbit/s | 0.4 ms |
+
+The gateway process peaked at 10 MiB of resident memory.
+
+| Benchmark | Time/op | Bytes/op | Allocations/op |
+|---|---:|---:|---:|
+| `BenchmarkTunnel`: accept, choose, CONNECT, one byte each way, close | 244 us | 22,557 | 169 |
+| `BenchmarkPick/round-robin`, 10,000 upstreams | 72 ns | 0 | 0 |
+| `BenchmarkPick/fastest`, 10,000 upstreams | 131 ns | 0 | 0 |
+| `BenchmarkRelay`, 256 KiB | 103 us | 23 | 0 |
+
+`BenchmarkTunnel` includes the client and the upstream, and is the median of three
+samples.
+
+```sh
+go test -run '^$' -bench 'Tunnel|Pick|Relay' -benchmem ./internal/gateway ./internal/pool ./internal/netx
+```

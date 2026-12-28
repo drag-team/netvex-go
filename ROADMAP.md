@@ -14,6 +14,9 @@ it is not a promise that every item will ship unchanged.
 
 ## Under evaluation
 
+- UDP relaying and optional TLS for clients in `serve`.
+- Routing rules that select upstreams by destination.
+- Per-upstream limits on connections and requests.
 - Opt-in, locally cached reputation evidence with explicit disclosure controls.
 - A transactional SQLite history backend for larger local datasets.
 - NTLM and Negotiate proxy authentication, and Digest in forward mode, backed by
@@ -22,7 +25,8 @@ it is not a promise that every item will ship unchanged.
 ## Explicitly out of scope
 
 - Proxy discovery, Internet-wide scanning, and scraping proxy lists.
-- A web dashboard, HTTP API, background daemon, or privileged service.
+- A web dashboard, management API, installed daemon, or privileged service. The
+  gateway stays a foreground command.
 - TLS verification bypasses, destination-policy bypasses, or evasion features.
 - Claims of guaranteed anonymity based only on missing forwarding headers.
 

@@ -1,9 +1,55 @@
 # Architecture
 
-NetVex is a Go single-process, on-demand CLI. It has no daemon, browser UI,
-HTTP service, plugin execution, or downloaded code path.
+NetVex is a Go single-process CLI. It has no browser UI, plugin execution, or
+downloaded code path, and it installs no service. Only `serve`, `exec`, and `mock`
+listen, always in the foreground and by default on loopback.
 
-Data flow:
+## Layers
+
+| Layer | Packages |
+|---|---|
+| Commands | `cli`, `ui` |
+| Tools | `probe` (leak, speed, UDP), `gateway` with `pool`, `mock`, `convert`, `diagnose` |
+| Validation | `engine`, `scenario`, `score`, `metrics`, `quality`, `intel`, `metadata` |
+| Protocols and policy | `protocol`, `policy`, `netx` |
+| Data | `input`, `model`, `output`, `schema`, `store`, `history`, `config`, `fsx` |
+
+Commands are declared once, in `commands()`. Dispatch, help, suggestions, and shell
+completion read that table. Every tool that contacts a proxy uses the same
+`protocol.Connector`, gateway guard, destination policy, and TLS settings as list
+validation.
+
+## Tunnels and chains
+
+`Connector.Tunnel` opens a connection through one or more proxies. Each hop dials
+through the previous one, so any protocols can be mixed, and authentication retries
+stay inside the chain. Every hop reports its own timing and error, which is how
+`chain` names the hop that failed. Unlike the connections used for validation, the
+result outlives the context that created it and belongs to the caller.
+
+## Gateway
+
+The first byte of a client connection selects SOCKS4, SOCKS5, or HTTP. All of them end
+in the same steps: authenticate, choose an upstream, open a tunnel, relay.
+
+- **Selection.** The pool is an atomic slice, so choosing an upstream takes no lock and
+  allocates nothing. `least-conn` and `fastest` compare a bounded sample instead of the
+  whole pool. If every upstream is paused, the one that recovers first is used.
+- **Failover.** An upstream failure moves on to the next one. Only `GET`, `HEAD`, and
+  `OPTIONS` requests without a body can be repeated after being sent.
+- **Blame.** Errors caused by the destination do not pause an upstream.
+- **Relay.** Tunnels copy between bare TCP sockets, which lets Linux move the data
+  without passing it through the process. Idle time covers both directions together.
+- **Shutdown.** Ctrl-C stops accepting, lets open requests finish for up to ten
+  seconds, and then closes them.
+
+## Mock proxy
+
+`mock` never dials. An internal origin answers all destinations and signs certificates
+with an authority created in memory for each run. The project's own tests use it, so
+they need no external network.
+
+## Validation data flow
 
 ```text
 text / CSV / JSON / gzip / bzip2 / scenario
@@ -28,10 +74,6 @@ text / CSV / JSON / gzip / bzip2 / scenario
         |
  stdout / checkpoint / quality gate / Prometheus textfile / atomic optional JSONL history
 ```
-
-Packages are divided by responsibility: `input`, `config`, `scenario`, `policy`,
-`protocol`, `engine`, `intel`, `metadata`, `score`, `metrics`, `history`,
-`quality`, `output`, `schema`, `store`, `fsx`, and `cli`.
 
 An attempt follows one ordering rule: a gateway proves TCP reachability before it
 occupies destination capacity. Most listed proxies are dead, and a slot held through
@@ -170,5 +212,5 @@ per-proxy slice, so matrix planning remains constant-space up to its safety cap.
 
 The local JSONL history remains optional. Cross-run analysis streams bounded
 records into endpoint trends; pool analysis deliberately loads only up to its
-operator-selected limit to calculate exit/subnet/ASN diversity. No background
-service or network metadata lookup is introduced.
+operator-selected limit to calculate exit/subnet/ASN diversity, without network
+metadata lookups.

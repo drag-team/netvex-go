@@ -6,6 +6,49 @@ All notable changes to NetVex are documented in this file. The project follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-28
+
+NetVex becomes a toolbox: it now diagnoses, measures, converts, simulates, and serves
+proxies in addition to validating them. Existing commands, options, output formats, and
+schemas are unchanged.
+
+### Added
+
+- `serve` runs a local gateway over a pool. One port accepts HTTP, SOCKS4, SOCKS4a, and
+  SOCKS5, with four selection strategies, failover, sticky sessions, proxy chains,
+  background checks, hot reload, access logs, health, and Prometheus metrics.
+- `exec` runs a command through a temporary, password-protected gateway.
+- `watch` repeats validation, reports changes to the terminal, JSON, Discord, Slack, or
+  any webhook, and keeps a list of working proxies up to date.
+- `trace` shows the steps of one request with timings and explains the failure.
+- `leak` detects exposed addresses, proxy headers, altered requests, missing remote DNS,
+  and TLS interception.
+- `speed` measures latency, jitter, download, and upload, optionally against a direct
+  connection.
+- `udp` proves that SOCKS5 proxies relay datagrams, and measures loss.
+- `chain` tests up to eight proxies in sequence and names the hop that fails.
+- `mock` runs a fake proxy with programmable latency, failures, limits, and
+  authentication. It never opens outbound connections.
+- `convert` writes thirteen formats, including curl, Clash, sing-box, proxychains, and
+  PAC.
+- `set` computes the union, intersection, or difference of lists.
+- `explain` describes every failure code and suggests what to do.
+- `capabilities` lists commands and conversion formats.
+
+### Changed
+
+- Help is grouped by task, every command documents its arguments, and `netvex help
+  COMMAND` works for all of them. An invalid option prints one line instead of the
+  complete help.
+- Completion offers file names and, in Zsh and Fish, command descriptions.
+- `inspect --help` lists all options and writes to standard output.
+- The README is an overview. Details moved to the new toolbox and validation guides.
+
+### Security
+
+- Release binaries are built with Go 1.27.5, which fixes several vulnerabilities in
+  `net/http`. Static analysis uses Go 1.26.12.
+
 ## [1.0.2] - 2026-11-07
 
 ### Added
