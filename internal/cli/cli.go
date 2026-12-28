@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"github.com/drag-team/netvex-go/internal/buildinfo"
+	"github.com/drag-team/netvex-go/internal/convert"
 	schemapkg "github.com/drag-team/netvex-go/internal/schema"
 )
 
@@ -35,71 +36,132 @@ type CLI struct {
 	InputTerminal bool
 }
 
+// command is one entry of the command line. Dispatch, help, suggestions, and shell
+// completion all read this table, so they cannot disagree.
+type command struct {
+	name, group, summary string
+	run                  func(CLI, []string) int
+	// synopsis describes the arguments of commands without their own help text.
+	synopsis string
+}
+
+var commandGroups = []string{"Validate", "Diagnose and measure", "Use", "Lists", "Saved runs", "Utilities"}
+
+func commands() []command {
+	return []command{
+		{"check", "Validate", "validate proxy lists with bounded concurrency", func(c CLI, args []string) int { return c.check(args, false) }, ""},
+		{"inspect", "Validate", "show the complete evidence for one proxy", CLI.inspect, ""},
+		{"watch", "Validate", "check a pool repeatedly and report changes", CLI.watch, ""},
+
+		{"trace", "Diagnose and measure", "follow one request step by step and explain failures", CLI.trace, ""},
+		{"speed", "Diagnose and measure", "measure latency, jitter, download, and upload", CLI.speed, ""},
+		{"leak", "Diagnose and measure", "find exposed addresses, added headers, and TLS interception", CLI.leak, ""},
+		{"udp", "Diagnose and measure", "prove that SOCKS5 proxies relay UDP", CLI.udp, ""},
+		{"chain", "Diagnose and measure", "test several proxies in sequence", CLI.chain, ""},
+		{"explain", "Diagnose and measure", "explain a failure code", CLI.explain, ""},
+
+		{"serve", "Use", "run a local rotating proxy in front of a pool", CLI.serve, ""},
+		{"exec", "Use", "run a command through a proxy pool", CLI.execCmd, ""},
+		{"mock", "Use", "run a fake proxy with programmable faults", CLI.mockCmd, ""},
+
+		{"convert", "Lists", "translate lists for curl, Clash, sing-box, proxychains, PAC", CLI.convertCmd, ""},
+		{"set", "Lists", "combine lists: union, intersect, subtract", CLI.setCmd, ""},
+		{"import", "Lists", "normalize and redact input without network access", CLI.importCmd, "[options] [FILE|- ...]"},
+		{"shard", "Lists", "split lists reproducibly", CLI.shard, "[options] [FILE|- ...]"},
+
+		{"results", "Saved runs", "filter a saved run", CLI.results, ""},
+		{"runs", "Saved runs", "list or prune saved runs", CLI.runs, "[prune] [options]"},
+		{"export", "Saved runs", "export a saved run as JSON, JSONL, CSV, or TXT", CLI.export, ""},
+		{"stats", "Saved runs", "summarize a saved run", CLI.stats, ""},
+		{"history", "Saved runs", "analyze stability across runs", CLI.history, ""},
+		{"pool", "Saved runs", "analyze exit, subnet, ASN, and country diversity", CLI.pool, ""},
+		{"diff", "Saved runs", "show what changed between two runs", CLI.diff, "[options] [BASE CURRENT]"},
+		{"merge", "Saved runs", "merge and deduplicate result files", CLI.merge, "[options] RUN|FILE ..."},
+		{"explore", "Saved runs", "browse a saved run interactively", CLI.explore, ""},
+
+		{"config", "Utilities", "show, validate, or create configuration", CLI.configCmd, "[show|validate|init] [options]"},
+		{"doctor", "Utilities", "diagnose the local runtime", CLI.doctor, ""},
+		{"bench", "Utilities", "benchmark the scheduler", CLI.bench, ""},
+		{"capabilities", "Utilities", "list protocols, formats, and safeguards", CLI.capabilities, ""},
+		{"schema", "Utilities", "print the JSON Schema of results or summaries", CLI.schemaCmd, "result|summary"},
+		{"completion", "Utilities", "generate completion for bash, zsh, or fish", CLI.completion, "bash|zsh|fish"},
+		{"version", "Utilities", "show build information", CLI.version, ""},
+		{"help", "Utilities", "show help for a command", CLI.helpCmd, ""},
+	}
+}
+
+func findCommand(name string) (command, bool) {
+	for _, candidate := range commands() {
+		if candidate.name == name {
+			return candidate, true
+		}
+	}
+	return command{}, false
+}
+
+func commandNames() []string {
+	names := make([]string, 0, 40)
+	for _, entry := range commands() {
+		names = append(names, entry.name)
+	}
+	return names
+}
+
 func (c CLI) Run(args []string) int {
 	if len(args) == 0 {
 		return c.help()
 	}
-	switch args[0] {
-	case "help", "--help", "-h":
+	name := args[0]
+	switch name {
+	case "--help", "-h":
 		return c.help()
-	case "version", "--version":
-		fmt.Fprintf(c.Stdout, "netvex %s commit=%s built=%s go=%s\n", buildinfo.Version, buildinfo.Commit, buildinfo.Date, runtime.Version())
-		return ExitOK
-	case "check":
-		return c.check(args[1:], false)
-	case "inspect":
-		return c.inspect(args[1:])
-	case "import":
-		return c.importCmd(args[1:])
-	case "results":
-		return c.results(args[1:])
-	case "runs":
-		return c.runs(args[1:])
-	case "export":
-		return c.export(args[1:])
-	case "stats":
-		return c.stats(args[1:])
-	case "history":
-		return c.history(args[1:])
-	case "pool":
-		return c.pool(args[1:])
-	case "shard":
-		return c.shard(args[1:])
-	case "merge":
-		return c.merge(args[1:])
-	case "diff":
-		return c.diff(args[1:])
-	case "explore":
-		return c.explore(args[1:])
-	case "config":
-		return c.configCmd(args[1:])
-	case "doctor":
-		return c.doctor(args[1:])
-	case "bench":
-		return c.bench(args[1:])
-	case "completion":
-		return c.completion(args[1:])
-	case "capabilities":
-		return c.capabilities(args[1:])
-	case "schema":
-		return c.schemaCmd(args[1:])
-	default:
-		if suggestion := closestCommand(args[0]); suggestion != "" {
-			fmt.Fprintf(c.Stderr, "netvex: unknown command %q; did you mean %q?\n", args[0], suggestion)
-		} else {
-			fmt.Fprintf(c.Stderr, "netvex: unknown command %q; run 'netvex help'\n", args[0])
-		}
-		return ExitUsage
+	case "--version", "-v":
+		name = "version"
 	}
+	if entry, ok := findCommand(name); ok {
+		return entry.run(c, args[1:])
+	}
+	return c.unknownCommand(name)
 }
 
-const commandNames = "check inspect import results runs export stats history pool shard merge diff explore config doctor bench capabilities schema completion version help"
+func (c CLI) unknownCommand(name string) int {
+	if suggestion := closestCommand(name); suggestion != "" {
+		fmt.Fprintf(c.Stderr, "netvex: unknown command %q; did you mean %q?\n", name, suggestion)
+	} else {
+		fmt.Fprintf(c.Stderr, "netvex: unknown command %q; run 'netvex help'\n", name)
+	}
+	return ExitUsage
+}
+
+func (c CLI) version([]string) int {
+	fmt.Fprintf(c.Stdout, "netvex %s commit=%s built=%s go=%s\n", buildinfo.Version, buildinfo.Commit, buildinfo.Date, runtime.Version())
+	return ExitOK
+}
+
+func (c CLI) helpCmd(args []string) int {
+	if len(args) == 0 || args[0] == "help" || strings.HasPrefix(args[0], "-") {
+		return c.help()
+	}
+	entry, ok := findCommand(args[0])
+	if !ok {
+		return c.unknownCommand(args[0])
+	}
+	switch entry.name {
+	case "version", "schema", "completion":
+		// These take no options, so running them with --help would be an error.
+		fs, buf := c.newFlagSet(entry.name)
+		fs.Usage()
+		fmt.Fprint(c.Stdout, buf.String())
+		return ExitOK
+	}
+	return entry.run(c, []string{"--help"})
+}
 
 // closestCommand suggests a command within two edits, so typos get an answer
 // instead of a pointer to the help text.
 func closestCommand(input string) string {
 	best, bestDistance := "", 3
-	for _, name := range strings.Fields(commandNames) {
+	for _, name := range commandNames() {
 		if distance := editDistance(strings.ToLower(input), name); distance < bestDistance {
 			best, bestDistance = name, distance
 		}
@@ -142,35 +204,20 @@ func (c CLI) schemaCmd(args []string) int {
 }
 
 func (c CLI) help() int {
-	fmt.Fprint(c.Stdout, `NetVex — proxy validation and intelligence
-
-Usage: netvex <command> [options]
-
-Commands:
-  check      validate proxy datasets with bounded concurrency
-  inspect    deeply inspect one proxy
-  import     normalize and validate input without network access
-  results    filter a saved run
-  runs       list saved validation runs
-  export     export a saved run as JSON, JSONL, CSV, or TXT
-  stats      summarize a saved run
-  history    analyze stability across saved runs
-  pool       analyze exit, subnet, ASN, and country diversity
-  shard      split normalized proxy datasets reproducibly
-  merge      merge and deduplicate result runs
-  diff       show what changed between two saved runs
-  explore    interactively browse a saved run
-  config     show, validate, or initialize configuration
-  doctor     diagnose the local runtime and optional network resolution
-  bench      run a controlled scheduler benchmark
-  capabilities show machine-readable protocols, formats, and safeguards
-  schema     print the JSON Schema for results or summaries
-  completion generate shell completion for bash, zsh, or fish
-  version    show build information
-
-Run 'netvex <command> --help' for command options.
+	style := c.style(c.IsTerminal)
+	fmt.Fprintf(c.Stdout, "%s, the proxy toolbox\n\nUsage: netvex <command> [options]\n", style.Bold("NetVex"))
+	for _, group := range commandGroups {
+		fmt.Fprintf(c.Stdout, "\n%s:\n", style.Bold(group))
+		for _, entry := range commands() {
+			if entry.group == group {
+				fmt.Fprintf(c.Stdout, "  %s %s\n", style.Cyan(fmt.Sprintf("%-13s", entry.name)), entry.summary)
+			}
+		}
+	}
+	fmt.Fprint(c.Stdout, `
+Run 'netvex help <command>' for options and examples.
 Exit codes: 0 completed, 2 usage/config, 3 operational, 4 no valid input,
-5 validation threshold or quality policy not met, 130 interrupted.
+5 nothing passed or a threshold was not met, 130 interrupted.
 `)
 	return ExitOK
 }
@@ -185,6 +232,8 @@ type capabilityDocument struct {
 	InputCompression []string `json:"input_compression"`
 	OutputFormats    []string `json:"output_formats"`
 	Reports          []string `json:"reports"`
+	ConvertFormats   []string `json:"convert_formats"`
+	Commands         []string `json:"commands"`
 	Safeguards       []string `json:"safeguards"`
 	Platforms        []string `json:"build_platforms"`
 }
@@ -200,6 +249,8 @@ func currentCapabilities() capabilityDocument {
 		InputCompression: []string{"gzip", "bzip2"},
 		OutputFormats:    []string{"table", "json", "jsonl", "csv", "txt"},
 		Reports:          []string{"summary_json", "prometheus_textfile", "junit_xml"},
+		ConvertFormats:   convert.Names(),
+		Commands:         commandNames(),
 		Safeguards:       []string{"bounded_concurrency", "bounded_input", "bounded_response", "credential_redaction", "destination_allowlist", "dns_pinning", "private_gateway_block", "safe_redirects", "tls_verification"},
 		Platforms:        []string{"linux", "darwin", "windows", "freebsd", "openbsd", "netbsd", "dragonfly", "illumos", "solaris", "aix"},
 	}
@@ -228,6 +279,7 @@ func (c CLI) capabilities(args []string) int {
 	fmt.Fprintf(c.Stdout, "proxy_authentication=%s\n", strings.Join(document.ProxyAuth, ","))
 	fmt.Fprintf(c.Stdout, "input_formats=%s compression=%s\n", strings.Join(document.InputFormats, ","), strings.Join(document.InputCompression, ","))
 	fmt.Fprintf(c.Stdout, "output_formats=%s reports=%s\n", strings.Join(document.OutputFormats, ","), strings.Join(document.Reports, ","))
+	fmt.Fprintf(c.Stdout, "convert_formats=%s\n", strings.Join(document.ConvertFormats, ","))
 	fmt.Fprintf(c.Stdout, "safeguards=%s\n", strings.Join(document.Safeguards, ","))
 	fmt.Fprintf(c.Stdout, "build_platforms=%s\n", strings.Join(document.Platforms, ","))
 	return ExitOK
@@ -243,6 +295,7 @@ func (c CLI) newFlagSet(name string) (*flag.FlagSet, *bytesBuffer) {
 	b := &bytesBuffer{}
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(b)
+	fs.Usage = defaultUsage(fs)
 	return fs, b
 }
 
@@ -277,6 +330,8 @@ func (c CLI) parseFlags(fs *flag.FlagSet, buf *bytesBuffer, args []string) (bool
 		fmt.Fprint(c.Stdout, buf.String())
 		return false, ExitOK
 	}
-	fmt.Fprint(c.Stderr, buf.String())
+	// The complete help would bury the mistake, so only the first line is shown.
+	message, _, _ := strings.Cut(buf.String(), "\n")
+	fmt.Fprintf(c.Stderr, "netvex: %s\nRun 'netvex help %s' for its options.\n", message, fs.Name())
 	return false, ExitUsage
 }

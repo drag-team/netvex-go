@@ -185,7 +185,7 @@ func TestCheckEndToEndThroughControlledConnectProxy(t *testing.T) {
 func TestSubcommandHelpIsSuccessful(t *testing.T) {
 	for _, cmd := range []string{"check", "import", "results", "runs", "export", "stats", "history", "pool", "shard", "merge", "explore", "config", "doctor", "bench", "diff"} {
 		code, out, _ := run([]string{cmd, "--help"}, "")
-		if code != ExitOK || !strings.Contains(out, "Usage of") {
+		if code != ExitOK || !strings.Contains(out, "Usage:\n  netvex ") {
 			t.Fatalf("%s code=%d out=%q", cmd, code, out)
 		}
 	}

@@ -163,7 +163,7 @@ func (c CLI) completion(args []string) int {
 		fmt.Fprintln(c.Stderr, "usage: netvex completion bash|zsh|fish")
 		return ExitUsage
 	}
-	commands := commandNames
+	names := strings.Join(commandNames(), " ")
 	fs, _ := c.newFlagSet("completion-check")
 	var options checkOptions
 	c.addCheckFlags(fs, &options)
@@ -177,16 +177,16 @@ func (c CLI) completion(args []string) int {
   local cur="${COMP_WORDS[COMP_CWORD]}"
   if [[ $COMP_CWORD -eq 1 ]]; then
     COMPREPLY=( $(compgen -W %q -- "$cur") )
-  elif [[ ${COMP_WORDS[1]} == check ]]; then
+  elif [[ ${COMP_WORDS[1]} == check && $cur == -* ]]; then
     COMPREPLY=( $(compgen -W %q -- "$cur") )
   elif [[ $cur == -* ]]; then
-    COMPREPLY=( $(compgen -W "$(netvex "${COMP_WORDS[1]}" --help 2>&1 | sed -n 's/^  -\([a-z0-9-]*\).*/--\1/p')" -- "$cur") )
+    COMPREPLY=( $(compgen -W "$(netvex "${COMP_WORDS[1]}" --help 2>&1 | sed -n 's/^  \(--[a-z0-9-]*\).*/\1/p')" -- "$cur") )
   else
     COMPREPLY=( $(compgen -f -- "$cur") )
   fi
 }
 complete -F _netvex netvex
-`, commands, checkFlags)
+`, names, checkFlags)
 	case "zsh":
 		fmt.Fprintf(c.Stdout, `#compdef netvex
 _netvex() {
@@ -194,26 +194,28 @@ _netvex() {
   commands=(%s)
   if (( CURRENT == 2 )); then
     _describe 'command' commands
+  elif [[ $PREFIX != -* ]]; then
+    _files
   elif [[ ${words[2]} == check ]]; then
     _arguments '*:option:(%s)'
   else
-    _arguments "*:option:($(netvex ${words[2]} --help 2>&1 | sed -n 's/^  -\([a-z0-9-]*\).*/--\1/p'))"
+    _arguments "*:option:($(netvex ${words[2]} --help 2>&1 | sed -n 's/^  \(--[a-z0-9-]*\).*/\1/p'))"
   fi
 }
 _netvex
-`, strings.Join(strings.Fields(commands), " "), strings.Join(strings.Fields(checkFlags), " "))
+`, describedCommands(), checkFlags)
 	case "fish":
-		for _, command := range strings.Fields(commands) {
-			fmt.Fprintf(c.Stdout, "complete -c netvex -f -n '__fish_use_subcommand' -a %s\n", command)
+		for _, entry := range commands() {
+			fmt.Fprintf(c.Stdout, "complete -c netvex -f -n '__fish_use_subcommand' -a %s -d '%s'\n", entry.name, entry.summary)
 		}
 		for _, option := range strings.Fields(checkFlags) {
 			if strings.HasPrefix(option, "--") {
 				fmt.Fprintf(c.Stdout, "complete -c netvex -f -n '__fish_seen_subcommand_from check' -l %s\n", strings.TrimPrefix(option, "--"))
 			}
 		}
-		for _, command := range strings.Fields(commands) {
+		for _, command := range commandNames() {
 			if command != "check" {
-				fmt.Fprintf(c.Stdout, "complete -c netvex -f -n '__fish_seen_subcommand_from %s' -a \"(netvex %s --help 2>&1 | sed -n 's/^  -\\([a-z0-9-]*\\).*/--\\1/p')\"\n", command, command)
+				fmt.Fprintf(c.Stdout, "complete -c netvex -n '__fish_seen_subcommand_from %s' -a \"(netvex %s --help 2>&1 | sed -n 's/^  \\(--[a-z0-9-]*\\).*/\\1/p')\"\n", command, command)
 			}
 		}
 	default:
@@ -271,4 +273,13 @@ func (c CLI) bench(args []string) int {
 	runtime.ReadMemStats(&mem)
 	fmt.Fprintf(c.Stdout, "mode=controlled-scheduler count=%d concurrency=%d delay=%s elapsed=%s rate=%.1f/s heap=%d_bytes\n", n, *workers, *delay, elapsed, float64(n)/elapsed.Seconds(), mem.HeapAlloc)
 	return ExitOK
+}
+
+// describedCommands is the array zsh shows as names with explanations.
+func describedCommands() string {
+	entries := make([]string, 0, 40)
+	for _, entry := range commands() {
+		entries = append(entries, "'"+entry.name+":"+entry.summary+"'")
+	}
+	return strings.Join(entries, " ")
 }
