@@ -19,16 +19,14 @@ import (
 // so credentials never reach the disk. "-" reads it from standard input, which
 // also keeps them out of the process list.
 func (c CLI) inspect(args []string) int {
-	if len(args) > 0 && (args[0] == "--help" || args[0] == "-h") {
-		fmt.Fprintln(c.Stderr, inspectUsage)
-		return ExitOK
-	}
-	fs, _ := c.newFlagSet("inspect")
+	fs, buf := c.newFlagSet("inspect")
 	var ignored checkOptions
 	c.addCheckFlags(fs, &ignored)
-	if err := parseArguments(fs, args); err != nil || fs.NArg() != 1 {
-		fmt.Fprintln(c.Stderr, inspectUsage)
-		return ExitUsage
+	if ok, code := c.parseFlags(fs, buf, args); !ok {
+		return code
+	}
+	if fs.NArg() != 1 {
+		return c.usageError(errors.New("inspect needs exactly one proxy, or - to read it from standard input"))
 	}
 	proxy := fs.Arg(0)
 	flags := make([]string, 0, len(args)+3)
@@ -52,8 +50,6 @@ func (c CLI) inspect(args []string) int {
 	c.InputTerminal = false
 	return c.check(append([]string{"--format", "jsonl", "--repeat", "3"}, flags...), true)
 }
-
-const inspectUsage = "usage: netvex inspect PROXY|- [check options]"
 
 func (c CLI) importCmd(args []string) int {
 	fs, buf := c.newFlagSet("import")

@@ -82,26 +82,28 @@ var checkFlagGroups = []struct {
 	{"Configuration and diagnostics", []string{"config", "cpu-profile", "mem-profile"}},
 }
 
-// printCheckUsage renders one flag set per section so defaults keep the standard
-// format while related options stay together.
-func printCheckUsage(fs *flag.FlagSet) {
-	fmt.Fprintln(fs.Output(), "Usage of check:\n  netvex check [options] [file ...]")
+// printCheckUsage keeps related options together, because check has many.
+func printCheckUsage(fs *flag.FlagSet, synopsis, purpose string) {
+	out := fs.Output()
+	fmt.Fprintf(out, "%s\n\nUsage:\n  netvex %s\n", purpose, synopsis)
 	for _, group := range checkFlagGroups {
-		fmt.Fprintf(fs.Output(), "\n%s:\n", group.title)
-		section := flag.NewFlagSet(group.title, flag.ContinueOnError)
-		section.SetOutput(fs.Output())
+		fmt.Fprintf(out, "\n%s:\n", group.title)
 		for _, name := range group.names {
 			if option := fs.Lookup(name); option != nil {
-				section.Var(option.Value, option.Name, option.Usage)
-				section.Lookup(name).DefValue = option.DefValue
+				printOption(out, option)
 			}
 		}
-		section.PrintDefaults()
 	}
 }
 
 func (c CLI) addCheckFlags(fs *flag.FlagSet, o *checkOptions) {
-	fs.Usage = func() { printCheckUsage(fs) }
+	fs.Usage = func() {
+		if fs.Name() == "inspect" {
+			printCheckUsage(fs, "inspect PROXY|- [options]", "Show the complete evidence for one proxy. Accepts every option of check.")
+			return
+		}
+		printCheckUsage(fs, "check [options] [FILE ...]", "Validate proxy lists with bounded concurrency. Reads standard input without files.")
+	}
 	fs.StringVar(&o.configPath, "config", "", "JSON configuration file")
 	fs.StringVar(&o.profile, "profile", "", "execution profile: fast, balanced, thorough")
 	fs.StringVar(&o.format, "format", "table", "output: table, json, jsonl, csv, txt")

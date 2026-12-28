@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -581,7 +582,7 @@ func TestCheckHelpGroupsEveryFlagOnce(t *testing.T) {
 		}
 	})
 	code, out, _ := run([]string{"check", "--help"}, "")
-	if code != ExitOK || !strings.Contains(out, "Speed and concurrency:") || !strings.Contains(out, "-prescreen-concurrency") || !strings.Contains(out, `(default "all")`) {
+	if code != ExitOK || !strings.Contains(out, "Speed and concurrency:") || !strings.Contains(out, "-prescreen-concurrency") || !strings.Contains(out, "(default all)") {
 		t.Fatalf("code=%d out=%q", code, out)
 	}
 }
@@ -668,6 +669,11 @@ func TestCompletionsCoverEveryCommand(t *testing.T) {
 		if output, err := check.CombinedOutput(); err != nil {
 			t.Fatalf("generated bash does not parse: %v %s", err, output)
 		}
+	}
+	// The scripts read option names from the help text, so both must agree.
+	_, help, _ := run([]string{"help", "serve"}, "")
+	if !regexp.MustCompile(`(?m)^  (--[a-z0-9-]*).*`).MatchString(help) || !strings.Contains(bash, `^  \(--[a-z0-9-]*\).*`) {
+		t.Fatalf("completion cannot read options from %q", help)
 	}
 	code, fish, _ := run([]string{"completion", "fish"}, "")
 	if code != ExitOK || !strings.Contains(fish, "__fish_seen_subcommand_from results") {
