@@ -250,7 +250,7 @@ func TestAnonymityEvidenceLevels(t *testing.T) {
 	if got != "undetermined" {
 		t.Fatalf("without baseline got=%s", got)
 	}
-	if !containsIP(`for="[2001:db8::1]:443"`, netip.MustParseAddr("2001:db8::1")) {
+	if !ContainsIP(`for="[2001:db8::1]:443"`, netip.MustParseAddr("2001:db8::1")) {
 		t.Fatal("IPv6 forwarded address was not detected")
 	}
 }

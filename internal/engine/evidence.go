@@ -144,6 +144,18 @@ var forwardingHeaders = map[string]struct{}{
 	"x-bluecoat-via": {}, "x-squid-error": {}, "xroxy-connection": {},
 }
 
+// ForwardingEvidence returns the sorted names of headers that reveal a proxy.
+func ForwardingEvidence(headers map[string]string) []string {
+	evidence := []string{}
+	for name := range headers {
+		if _, forwarding := forwardingHeaders[strings.ToLower(name)]; forwarding {
+			evidence = append(evidence, http.CanonicalHeaderKey(name))
+		}
+	}
+	sort.Strings(evidence)
+	return evidence
+}
+
 // maxPlainIPBytes admits the longest IPv6 text form plus surrounding whitespace.
 const maxPlainIPBytes = 64
 
@@ -177,7 +189,7 @@ func extractIntelligence(body []byte, baseline netip.Addr) (string, string, []st
 			lk := strings.ToLower(k)
 			if _, forwarding := forwardingHeaders[lk]; forwarding {
 				evidence = append(evidence, http.CanonicalHeaderKey(k))
-				if baseline.IsValid() && containsIP(fmt.Sprint(val), baseline) {
+				if baseline.IsValid() && ContainsIP(fmt.Sprint(val), baseline) {
 					baselineForwarded = true
 				}
 			}
@@ -210,7 +222,9 @@ func plainBodyAnonymity(exit, baseline netip.Addr) string {
 	return "undetermined"
 }
 
-func containsIP(value string, expected netip.Addr) bool {
+// ContainsIP reports whether a header value carries expected, in any of the forms
+// forwarding headers use.
+func ContainsIP(value string, expected netip.Addr) bool {
 	for _, field := range strings.FieldsFunc(value, func(r rune) bool {
 		return r == ',' || r == ';' || r == ' ' || r == '=' || r == '"'
 	}) {

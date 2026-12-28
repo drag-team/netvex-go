@@ -51,6 +51,9 @@ type TimedConn struct {
 	Negotiate    time.Duration
 	ProxyTLSInfo *model.TLSInfo
 	AuthMethod   string
+	// detach separates the connection from the context that negotiated it. It
+	// reports false when that context already ended and is closing the socket.
+	detach func() bool
 }
 
 type Connector struct {
@@ -163,7 +166,8 @@ func (c Connector) open(ctx context.Context, proxy model.Proxy, dest policy.Dest
 		}
 	}
 	connectTime := dialed.Connect
-	conn := watchContext(ctx, dialed.Conn)
+	watched := watchContext(ctx, dialed.Conn)
+	var conn net.Conn = watched
 	ok := false
 	defer func() {
 		if !ok {
@@ -279,7 +283,7 @@ func (c Connector) open(ctx context.Context, proxy model.Proxy, dest policy.Dest
 		return TimedConn{}, &Error{Stage: model.StageNegotiate, Status: model.StatusInvalid, Code: "unsupported_protocol", Detail: "unsupported proxy protocol"}
 	}
 	ok = true
-	return TimedConn{Conn: conn, Connect: connectTime, ProxyTLS: proxyTLSTime, Negotiate: time.Since(negStart), ProxyTLSInfo: proxyTLSInfo, AuthMethod: authMethod}, nil
+	return TimedConn{Conn: conn, Connect: connectTime, ProxyTLS: proxyTLSTime, Negotiate: time.Since(negStart), ProxyTLSInfo: proxyTLSInfo, AuthMethod: authMethod, detach: watched.stop}, nil
 }
 
 func statusFromNet(err error) model.Status {
@@ -743,19 +747,27 @@ func socks5Authenticate(conn net.Conn, proxy model.Proxy, method byte) (string, 
 
 // socks5ReadReply consumes one command reply, including its bound address.
 func socks5ReadReply(conn net.Conn) error {
+	_, err := socks5ReadBound(conn)
+	return err
+}
+
+// socks5ReadBound returns the address the proxy bound for the command. A proxy may
+// answer with a hostname, which yields an invalid address and the bound port.
+func socks5ReadBound(conn net.Conn) (netip.AddrPort, error) {
+	none := netip.AddrPort{}
 	head := make([]byte, 4)
 	if _, err := io.ReadFull(conn, head); err != nil {
-		return classifyNet(model.StageTunnel, "socks5_connect_read", err)
+		return none, classifyNet(model.StageTunnel, "socks5_connect_read", err)
 	}
 	if head[0] != 5 {
-		return &Error{Stage: model.StageTunnel, Status: model.StatusFailed, Code: "socks5_bad_reply", Detail: "invalid SOCKS5 CONNECT response"}
+		return none, &Error{Stage: model.StageTunnel, Status: model.StatusFailed, Code: "socks5_bad_reply", Detail: "invalid SOCKS5 CONNECT response"}
 	}
 	if head[2] != 0 {
-		return &Error{Stage: model.StageTunnel, Status: model.StatusFailed, Code: "socks5_bad_reserved", Detail: "invalid SOCKS5 reserved response byte"}
+		return none, &Error{Stage: model.StageTunnel, Status: model.StatusFailed, Code: "socks5_bad_reserved", Detail: "invalid SOCKS5 reserved response byte"}
 	}
 	if head[1] != 0 {
 		code := socks5Reply(head[1])
-		return &Error{Stage: model.StageTunnel, Status: socks5ReplyStatus(head[1]), Code: "socks5_" + code, Detail: "SOCKS5 CONNECT failed: " + code}
+		return none, &Error{Stage: model.StageTunnel, Status: socks5ReplyStatus(head[1]), Code: "socks5_" + code, Detail: "SOCKS5 CONNECT failed: " + code}
 	}
 	var n int
 	switch head[3] {
@@ -766,20 +778,24 @@ func socks5ReadReply(conn net.Conn) error {
 	case 3:
 		l := make([]byte, 1)
 		if _, err := io.ReadFull(conn, l); err != nil {
-			return classifyNet(model.StageTunnel, "socks5_bound_read", err)
+			return none, classifyNet(model.StageTunnel, "socks5_bound_read", err)
 		}
 		n = int(l[0])
 		if n == 0 {
-			return &Error{Stage: model.StageTunnel, Status: model.StatusFailed, Code: "socks5_bad_address", Detail: "SOCKS5 returned an empty bound hostname"}
+			return none, &Error{Stage: model.StageTunnel, Status: model.StatusFailed, Code: "socks5_bad_address", Detail: "SOCKS5 returned an empty bound hostname"}
 		}
 	default:
-		return &Error{Stage: model.StageTunnel, Status: model.StatusFailed, Code: "socks5_bad_address", Detail: "invalid SOCKS5 bound address type"}
+		return none, &Error{Stage: model.StageTunnel, Status: model.StatusFailed, Code: "socks5_bad_address", Detail: "invalid SOCKS5 bound address type"}
 	}
 	tail := make([]byte, n+2)
 	if _, err := io.ReadFull(conn, tail); err != nil {
-		return classifyNet(model.StageTunnel, "socks5_bound_read", err)
+		return none, classifyNet(model.StageTunnel, "socks5_bound_read", err)
 	}
-	return nil
+	var address netip.Addr
+	if head[3] != 3 {
+		address, _ = netip.AddrFromSlice(tail[:n])
+	}
+	return netip.AddrPortFrom(address.Unmap(), uint16(tail[n])<<8|uint16(tail[n+1])), nil
 }
 
 func writeFull(writer io.Writer, value []byte) error {
@@ -944,7 +960,7 @@ type watchedConn struct {
 	once sync.Once
 }
 
-func watchContext(ctx context.Context, conn net.Conn) net.Conn {
+func watchContext(ctx context.Context, conn net.Conn) *watchedConn {
 	w := &watchedConn{Conn: conn}
 	w.stop = context.AfterFunc(ctx, func() { _ = conn.Close() })
 	return w
