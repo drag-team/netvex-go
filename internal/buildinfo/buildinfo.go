@@ -3,7 +3,7 @@ package buildinfo
 import "strings"
 
 var (
-	Version = "1.0.2"
+	Version = "1.1.0"
 	Commit  = "unknown"
 	Date    = "unknown"
 )

@@ -108,5 +108,13 @@ pool labels, failure messages, and credentials are deliberately excluded.
 
 `capabilities --json` uses its own `schema_version: 1` document containing the
 implemented protocols, authentication methods, input/output formats,
-compression methods, reports, safeguards, and cross-build platforms. Consumers
+compression methods, conversion formats, commands, reports, safeguards, and
+cross-build platforms. Consumers
 should ignore unknown future fields.
+
+## Toolbox reports
+
+`trace`, `leak`, `speed`, `udp`, `chain`, and `watch` write JSON Lines with `--json`:
+one object per proxy, per chain, or per round. Fields are only added within version 1,
+so consumers should ignore unknown ones. Empty fields are omitted, proxies are always
+redacted, times end in `_ms`, and `code` matches an entry of `netvex explain --json`.

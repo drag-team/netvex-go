@@ -20,7 +20,7 @@ Requirements are Go 1.26 or newer, GNU Make, and Git. The `toolchain` line in
 
 ```sh
 git clone https://github.com/drag-team/netvex-go.git
-cd netvex
+cd netvex-go
 make check
 make build
 ```
@@ -30,6 +30,8 @@ the test suite.
 
 ## Change requirements
 
+- Declare new commands in `commands()` and document them in the [toolbox guide](docs/TOOLBOX.md). New failure codes need an entry in `internal/diagnose`; a test enforces it.
+- Keep local servers in the foreground, on loopback by default, and never open to other hosts without credentials.
 - Keep ordinary operation fully terminal-based and non-interactive when explicit arguments are supplied.
 - Keep concurrency, memory, retries, response sizes, and timeouts bounded.
 - Preserve TLS verification and destination-policy enforcement.
@@ -50,7 +52,7 @@ and `make race`.
 
 ## Testing network behavior
 
-Use in-memory peers, loopback fixtures, or infrastructure you are explicitly
+Use `internal/mock`, in-memory peers, loopback fixtures, or infrastructure you are explicitly
 authorized to operate. Do not place third-party proxy credentials or endpoints
 in tests, issues, benchmark output, or pull requests. Tests that require an
 external network are not accepted into the default CI path.

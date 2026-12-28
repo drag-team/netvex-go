@@ -4,7 +4,37 @@ NetVex assumes proxy endpoints and validation target names are explicitly
 authorized by the operator. It does not discover proxies, scan address ranges,
 evade controls, bypass rate limits, or execute imported content.
 
-Default safeguards:
+## Local servers
+
+`serve`, `exec`, and `mock` accept connections, so they have their own rules:
+
+- They listen on loopback by default. `serve` refuses any other address without client
+  credentials, because the result would be an open proxy. `mock` can listen elsewhere,
+  but never opens outbound connections.
+- Gateway credentials come from a file or `NETVEX_GATEWAY_AUTH`, never from an option,
+  and are compared in constant time. They are removed from the environment of commands
+  started by `exec`.
+- `exec` protects its temporary gateway with a random password, because every local user
+  can reach loopback. `--no-auth` removes that protection.
+- Clients send gateway credentials unencrypted. Use a VPN or SSH tunnel on networks that
+  are not trusted.
+- Private destination addresses are refused. Hostnames are resolved by the upstream, so a
+  name that points to a private address is resolved in the network of the upstream and
+  not in yours.
+- Client count, header size, connection setup, idle time, and shutdown are limited.
+- Request logs contain the destination host and redacted upstream. They never contain
+  paths, queries, headers, or credentials. `/healthz` and `/metrics` contain only totals
+  and require the client credentials.
+
+`watch` treats a webhook address as a secret: errors never repeat it, plain HTTP is
+accepted only for loopback, and redirects are not followed. Reports contain endpoints but
+no credentials.
+
+`convert`, `set`, and the working lists of `check` and `watch` write credentials, because
+the lists would be useless without them. Files are created with mode 0600. Standard output
+goes wherever you send it.
+
+## Default safeguards
 
 - exact hostname allowlist derived from configured targets;
 - scheme limited to HTTP/HTTPS, with no target URL credentials;

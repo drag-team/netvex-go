@@ -70,9 +70,9 @@ It is not represented as a completed independent security audit.
 - SOCKS4/SOCKS5 reply, proxy-authentication, and Digest fuzzing: 512,371
   executions across four 10-second targets with no failure.
 - Pinned `staticcheck` v0.8.2 passed locally using the cached tool source and
-  Go 1.26.10 analysis toolchain. `govulncheck` remains a mandatory CI gate; its
+  Go 1.26.12 analysis toolchain. `govulncheck` remains a mandatory CI gate; its
   scanner is cached locally, but the sandbox blocks access to the live Go
-  vulnerability database. Release binaries use patched Go 1.27.3 and the
+  vulnerability database. Release binaries use patched Go 1.27.5 and the
   project has no third-party runtime modules.
 - Controlled 500,000-item scheduler: 910,336 items/s median at concurrency 128
   across three runs on the non-isolated delivery host.

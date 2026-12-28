@@ -6,7 +6,7 @@ BUILD_DATE ?= $(shell git show -s --format=%cI HEAD 2>/dev/null || date -u +%Y-%
 MODULE := github.com/drag-team/netvex-go
 GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.9.0
 STATICCHECK := honnef.co/go/tools/cmd/staticcheck@v0.8.2
-ANALYSIS_TOOLCHAIN ?= go1.26.10
+ANALYSIS_TOOLCHAIN ?= go1.26.12
 STATICCHECK_RUN ?= go run $(STATICCHECK)
 GOVULNCHECK_RUN ?= go run $(GOVULNCHECK)
 FUZZTIME ?= 30s

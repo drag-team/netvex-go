@@ -22,8 +22,7 @@ netvex check --scenario examples/scenario.json \
 
 Reports and summaries are mode 0600, synchronized, and atomically published.
 
-For Prometheus-compatible monitoring without running a NetVex service or
-opening a listening port, write an aggregate textfile snapshot:
+To monitor list validation with Prometheus without opening a port, write an aggregate textfile snapshot:
 
 ```sh
 netvex check --quiet --metrics-output netvex.prom proxies.txt
@@ -83,3 +82,25 @@ defaults are 256 MiB decompressed and 1,000,000 records; use
 
 `results`, `export`, `history`, `pool`, and `stats` are the non-interactive
 interfaces for CI. `explore` intentionally refuses non-TTY execution.
+
+## Continuous monitoring
+
+`watch` repeats the validation and reports changes as JSON lines or to a webhook.
+`serve` reloads the list that `watch` maintains, so the two form a self-healing
+gateway:
+
+```sh
+netvex watch --interval 5m --working-output live.txt --json proxies.txt >> changes.jsonl &
+netvex serve --log json live.txt
+```
+
+A supervisor such as systemd can keep both running. They stay in the foreground and stop
+cleanly on SIGTERM. See the [toolbox guide](TOOLBOX.md#watch).
+
+## Testing proxy clients in CI
+
+`mock` replaces real proxies in integration tests, including slow and failing ones:
+
+```sh
+netvex mock --kind socks5 --fail-rate 0.2 --seed 7 --listen 127.0.0.1:1080 &
+```
