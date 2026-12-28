@@ -57,7 +57,21 @@ func ParseAddress(address string) (host string, port uint16, err error) {
 			return "", 0, invalid
 		}
 	}
+	if endsInNumber(host) {
+		return "", 0, invalid
+	}
 	return host, uint16(number), nil
+}
+
+// endsInNumber applies the WHATWG rule for hosts that many resolvers read as IPv4,
+// such as 2130706433, 0x7f.1, and 127.1. As names they would slip past the checks for
+// private addresses, and no public name ends this way.
+func endsInNumber(host string) bool {
+	label := host[strings.LastIndexByte(host, '.')+1:]
+	if digits, hex := strings.CutPrefix(label, "0x"); hex {
+		return strings.Trim(digits, "0123456789abcdef") == ""
+	}
+	return label != "" && strings.Trim(label, "0123456789") == ""
 }
 
 // Tunnel opens a connection to address through hops, in order. Unlike Open, the

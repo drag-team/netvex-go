@@ -18,9 +18,9 @@ evade controls, bypass rate limits, or execute imported content.
   can reach loopback. `--no-auth` removes that protection.
 - Clients send gateway credentials unencrypted. Use a VPN or SSH tunnel on networks that
   are not trusted.
-- Private destination addresses are refused. Hostnames are resolved by the upstream, so a
-  name that points to a private address is resolved in the network of the upstream and
-  not in yours.
+- Private destination addresses are refused, including disguised ones such as
+  `2130706433` or `0x7f.1`. Hostnames are resolved by the upstream, so a name that points
+  to a private address is resolved in the network of the upstream and not in yours.
 - Client count, header size, connection setup, idle time, and shutdown are limited.
 - Request logs contain the destination host and redacted upstream. They never contain
   paths, queries, headers, or credentials. `/healthz` and `/metrics` contain only totals

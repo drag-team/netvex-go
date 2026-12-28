@@ -137,6 +137,19 @@ func TestTunnelRejectsDestinationsThatCouldInjectHeaders(t *testing.T) {
 	}
 }
 
+func TestParseAddressRefusesDisguisedAddresses(t *testing.T) {
+	for _, host := range []string{"2130706433", "0x7f000001", "0x7f.1", "127.1", "0177.0.0.1", "0x", "127.0.0.0x1", "2130706433."} {
+		if parsed, _, err := ParseAddress(host + ":80"); err == nil {
+			t.Errorf("%q was accepted as the name %q", host, parsed)
+		}
+	}
+	for _, host := range []string{"example.com", "1.example", "0xy.test", "3com", "a.0x1g", "8.8.8.8", "xn--p1ai"} {
+		if _, _, err := ParseAddress(host + ":80"); err != nil {
+			t.Errorf("%q: %v", host, err)
+		}
+	}
+}
+
 func TestTunnelHonorsItsDeadline(t *testing.T) {
 	proxy, _ := mockProxy(t, mock.Options{Kind: mock.KindHTTP, Hang: true})
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
