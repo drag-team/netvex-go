@@ -26,6 +26,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/drag-team/netvex-go/internal/config"
@@ -1348,28 +1349,32 @@ func TestRateLimiterSharesScheduleAcrossWorkers(t *testing.T) {
 	}
 }
 
+// A fake clock makes the delays exact. On a real one, a busy host can oversleep past
+// the catch-up window, where losing the schedule is the correct behavior.
 func TestRateLimiterKeepsScheduleThroughCoarseTimers(t *testing.T) {
-	c := NewChecker(config.Defaults())
-	c.Config.RateLimit = 1000
-	if !c.waitRate(context.Background()) {
-		t.Fatal("unexpected cancellation")
-	}
-	scheduled := c.nextStart
-	time.Sleep(rateCatchUp / 2)
-	if !c.waitRate(context.Background()) {
-		t.Fatal("unexpected cancellation")
-	}
-	if want := scheduled.Add(time.Millisecond); !c.nextStart.Equal(want) {
-		t.Fatalf("overshoot lost the schedule: next=%s want=%s", c.nextStart, want)
-	}
-	time.Sleep(2 * rateCatchUp)
-	before := time.Now()
-	if !c.waitRate(context.Background()) {
-		t.Fatal("unexpected cancellation")
-	}
-	if c.nextStart.Before(before) {
-		t.Fatal("an idle gap earned burst credit")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		c := NewChecker(config.Defaults())
+		c.Config.RateLimit = 1000
+		if !c.waitRate(t.Context()) {
+			t.Fatal("unexpected cancellation")
+		}
+		scheduled := c.nextStart
+		time.Sleep(rateCatchUp / 2)
+		if !c.waitRate(t.Context()) {
+			t.Fatal("unexpected cancellation")
+		}
+		if want := scheduled.Add(time.Millisecond); !c.nextStart.Equal(want) {
+			t.Fatalf("overshoot lost the schedule: next=%s want=%s", c.nextStart, want)
+		}
+		time.Sleep(2 * rateCatchUp)
+		idle := time.Now()
+		if !c.waitRate(t.Context()) {
+			t.Fatal("unexpected cancellation")
+		}
+		if want := idle.Add(time.Millisecond); !c.nextStart.Equal(want) {
+			t.Fatalf("an idle gap earned burst credit: next=%s want=%s", c.nextStart, want)
+		}
+	})
 }
 
 func TestPlainTextEchoProvidesExitIP(t *testing.T) {
